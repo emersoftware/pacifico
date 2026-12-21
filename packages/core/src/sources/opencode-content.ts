@@ -51,10 +51,9 @@ export function buildV2Content(content: JsonObject[]): JsonObject[] {
   );
 }
 
+/** Keep every native state field and add the legacy `output` and string `error`. */
 function legacyToolState(state: JsonObject): JsonObject {
-  const legacy: JsonObject = {};
-  if (state.status !== undefined) legacy.status = state.status;
-  if (state.input !== undefined) legacy.input = state.input;
+  const legacy: JsonObject = { ...state };
   const output = toolText(state.content);
   if (output) legacy.output = output;
   const error = asJsonString(asJsonObject(state.error)?.message);

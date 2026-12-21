@@ -14,6 +14,7 @@ import {
   sessionIdFromPath,
 } from './opencode';
 import { firstPrompt, customTitle, extractMessages } from '../parser';
+import { readSessionLines } from '../session-io';
 import { extractCommands } from '../extract-commands';
 import { extractErrors } from '../extract-errors';
 import { extractFiles, extractFilesRead } from '../extract-files';
@@ -327,7 +328,7 @@ describe('sessions in both schemas', () => {
   });
 });
 
-test('search finds OpenCode 2 sessions through the index and archive', async () => {
+test('search finds OpenCode 2 sessions and recovers them from the archive', async () => {
   const root = mkdtempSync(join(tmpdir(), 'pacifico-opencode-v2-search-'));
   const environment = {
     SESSIONS_OPENCODE_DB: join(root, 'opencode.db'),
@@ -353,6 +354,17 @@ test('search finds OpenCode 2 sessions through the index and archive', async () 
       'ses_v2',
       'ses_v2_child',
     ]);
+
+    // After the database disappears, the compacted archive is the only copy.
+    const original = readSessionLines(results[0]!.filePath, 'opencode');
+    closeOpencodeDb();
+    rmSync(environment.SESSIONS_OPENCODE_DB);
+    cache.closeDb();
+    cache.clearCache();
+    const recovered = await cache.searchSessions('quillbeam');
+    expect(recovered.map((row) => row.sessionId)).toEqual(['ses_v2']);
+    expect(readSessionLines(recovered[0]!.filePath, 'opencode')).toEqual(original);
+    expect(extractCommands(original, 'opencode')).toEqual(['bun test']);
   } finally {
     cache.closeDb();
     closeOpencodeDb();
