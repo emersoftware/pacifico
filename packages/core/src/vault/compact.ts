@@ -69,7 +69,15 @@ function usageEvents(records: RecordValue[], tool: Tool, sourcePath: string): Us
       return record.messages.flatMap((value) => {
         const row = object(value);
         return typeof row.data === 'string' && typeof row.session_id === 'string'
-          ? [{ data: row.data, session_id: row.session_id, directory: String(session.directory ?? '') }]
+          ? [
+              {
+                id: typeof row.id === 'string' ? row.id : null,
+                type: typeof row.type === 'string' ? row.type : null,
+                data: row.data,
+                session_id: row.session_id,
+                directory: String(session.directory ?? ''),
+              },
+            ]
           : [];
       });
     });
@@ -158,7 +166,14 @@ function unprojectedParts(record: RecordValue): unknown[] {
     'snapshot',
     'compaction',
   ]);
-  return candidates.filter((part) => !covered.has(String(object(part).type)));
+  // OpenCode 2 keeps some content in message rows the projection does not read:
+  // shell runs, synthetic and system text, skills and compaction summaries.
+  const v2Projected = new Set(['user', 'assistant', 'idle', 'agent-switched', 'model-switched', 'location-switched']);
+  const messages =
+    record.format === 'session-v2' && Array.isArray(record.messages)
+      ? record.messages.filter((row) => !v2Projected.has(String(object(row).type)))
+      : [];
+  return [...candidates.filter((part) => !covered.has(String(object(part).type))), ...messages];
 }
 
 /** Retain conversation and tool evidence; reduce known bookkeeping before storage. */
