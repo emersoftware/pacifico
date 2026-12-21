@@ -170,3 +170,33 @@ export function toolInput(block: JsonObject): JsonObject {
   const state = asJsonObject(block.state);
   return asJsonObject(state?.input) ?? {};
 }
+
+/**
+ * The OpenCode tool role of a block. OpenCode renamed `bash` to `shell` and
+ * `apply_patch` to `patch`; older sessions keep the original names.
+ */
+export function opencodeToolRole(block: JsonObject): 'shell' | 'patch' | 'edit' | 'read' | 'search' | undefined {
+  switch (block.tool) {
+    case 'bash':
+    case 'shell':
+      return 'shell';
+    case 'apply_patch':
+    case 'patch':
+      return 'patch';
+    case 'edit':
+    case 'write':
+      return 'edit';
+    case 'read':
+      return 'read';
+    case 'grep':
+    case 'glob':
+    case 'list':
+      return 'search';
+  }
+}
+
+/** The file argument of an OpenCode file tool: `path` since mid-October 2026, `filePath` before. */
+export function opencodeToolFile(block: JsonObject): string | undefined {
+  const input = toolInput(block);
+  return asJsonString(input.filePath ?? input.path);
+}

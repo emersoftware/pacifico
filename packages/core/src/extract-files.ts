@@ -1,5 +1,14 @@
 import type { Tool } from './types';
-import { tryParse, opencodeAssistantBlocks, toolInput, asJsonObject, asJsonString, jsonStrings } from './extract-util';
+import {
+  tryParse,
+  opencodeAssistantBlocks,
+  opencodeToolFile,
+  opencodeToolRole,
+  toolInput,
+  asJsonObject,
+  asJsonString,
+  jsonStrings,
+} from './extract-util';
 
 /** Upper bound on stored edited-file paths per session (bounds the indexed column). */
 export const MAX_FILES = 50;
@@ -54,7 +63,7 @@ function extractCodex(lines: string[], push: (p: string) => void): void {
 /**
  * OpenCode: edited files surface three ways in a synthesized assistant message -
  * `patch` blocks (an authoritative `files[]` list), `edit`/`write` tool blocks
- * (`state.input.filePath`), and `apply_patch` tool blocks whose `state.input.patchText`
+ * (their file argument), and patch tool blocks whose `state.input.patchText`
  * carries the same `*** … File:` headers as Codex. Shape confirmed against opencode.db.
  */
 function extractOpencode(lines: string[], push: (p: string) => void): void {
@@ -64,12 +73,12 @@ function extractOpencode(lines: string[], push: (p: string) => void): void {
       continue;
     }
     if (block.type !== 'tool') continue;
-    const input = toolInput(block);
-    const filePath = asJsonString(input.filePath);
-    if ((block.tool === 'edit' || block.tool === 'write') && filePath) {
+    const role = opencodeToolRole(block);
+    const filePath = opencodeToolFile(block);
+    if (role === 'edit' && filePath) {
       push(filePath);
-    } else if (block.tool === 'apply_patch') {
-      const patchText = asJsonString(input.patchText);
+    } else if (role === 'patch') {
+      const patchText = asJsonString(toolInput(block).patchText);
       if (patchText === undefined) continue;
       for (const patchLine of patchText.split('\n')) {
         const m = PATCH_HEADER.exec(patchLine.trim());
@@ -136,18 +145,18 @@ export function extractFilesRead(lines: string[], tool: Tool): string[] {
   return out;
 }
 
-/** OpenCode: read/searched targets - `read` tool `filePath`, `grep`/`glob` `path`/`pattern`. */
+/** OpenCode: read/searched targets - the `read` tool file argument, `grep`/`glob` `path`/`pattern`. */
 function extractOpencodeRead(lines: string[], push: (p: string) => void): void {
   for (const block of opencodeAssistantBlocks(lines)) {
     if (block.type !== 'tool') continue;
     const input = toolInput(block);
-    const path =
-      block.tool === 'read'
-        ? input.filePath
-        : block.tool === 'grep' || block.tool === 'glob' || block.tool === 'list'
-          ? (input.path ?? input.pattern)
+    const role = opencodeToolRole(block);
+    const target =
+      role === 'read'
+        ? opencodeToolFile(block)
+        : role === 'search'
+          ? asJsonString(input.path ?? input.pattern)
           : undefined;
-    const target = asJsonString(path);
     if (target) push(target);
   }
 }

@@ -1,5 +1,13 @@
 import type { Tool } from './types';
-import { tryParse, opencodeAssistantBlocks, toolInput, asJsonObject, asJsonString, jsonStrings } from './extract-util';
+import {
+  tryParse,
+  opencodeAssistantBlocks,
+  opencodeToolRole,
+  toolInput,
+  asJsonObject,
+  asJsonString,
+  jsonStrings,
+} from './extract-util';
 
 /** Upper bound on stored distinct commands per session (bounds the indexed column). */
 export const MAX_COMMANDS = 100;
@@ -43,10 +51,10 @@ function extractCodex(lines: string[], push: (c: string) => void): void {
   }
 }
 
-// OpenCode: the `bash` tool block's `state.input.command`.
+// OpenCode: the shell tool block's `state.input.command`.
 function extractOpencode(lines: string[], push: (c: string) => void): void {
   for (const block of opencodeAssistantBlocks(lines)) {
-    if (block.type !== 'tool' || block.tool !== 'bash') continue;
+    if (block.type !== 'tool' || opencodeToolRole(block) !== 'shell') continue;
     const cmd = asJsonString(toolInput(block).command);
     if (cmd?.trim()) push(cmd.trim());
   }
