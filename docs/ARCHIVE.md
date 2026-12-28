@@ -8,6 +8,7 @@ This policy runs by default on every import. Native agent files are never modifi
 - User and assistant messages, in order, with stable search message indices.
 - Tool calls, complete arguments, results and error content.
 - Session identity, project, title, branch, timestamps and subagent identity.
+- User-turn provenance (`promptSource`, `isMeta` and `origin`), so archive-only sessions classify user turns like their native source.
 - Attachments present in retained messages.
 - Unclassified native records and parts, because unknown content is not proof of disposable metadata.
 

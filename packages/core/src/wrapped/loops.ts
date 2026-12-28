@@ -3,7 +3,8 @@
 // about when the HUMAN spoke, so this pass re-walks the Claude Code root and
 // keeps exactly that. Claude Code only, deliberately: it is the one log format
 // that can distinguish a typed prompt from an injected one (promptSource), and
-// a superlative built on boundaries that might be agents prompting agents would
+// it excludes `sdk` prompts, which scripts and parent agents also submit. A
+// superlative built on boundaries that might be agents prompting agents would
 // crown automation - the exact failure mode wrapped's junk rules exist to stop.
 
 import { walkJsonl, readJsonlLines } from '../report/parsers/util.ts';

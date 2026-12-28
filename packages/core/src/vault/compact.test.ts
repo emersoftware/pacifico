@@ -130,6 +130,26 @@ test('Claude records usage once, retains tool results and counts duration separa
   expect(extractMessages(compact.split('\n'))).toEqual(extractMessages(raw.split('\n')));
 });
 
+test('Claude user-turn provenance survives compaction, so archive-only sessions classify the same', () => {
+  const user = (text: string, extra: Record<string, unknown>) => ({
+    type: 'user',
+    sessionId: 'claude1',
+    cwd: '/repo',
+    timestamp: stamp,
+    message: { role: 'user', content: [{ type: 'text', text }] },
+    ...extra,
+  });
+  const raw = jsonl([
+    user('Continue from where you left off.', { isMeta: true }),
+    user('Background task finished.', { promptSource: 'sdk', origin: { kind: 'task-notification' } }),
+    user('Rename the module', { promptSource: 'sdk', origin: { kind: 'human' } }),
+  ]);
+  const compact = compactTranscript(raw, 'claude');
+  expect(compact).toContain('"isMeta":true');
+  expect(compact).toContain('"origin":{"kind":"task-notification"}');
+  expect(extractMessages(compact.split('\n')).map((m) => m.genuine)).toEqual([false, false, true]);
+});
+
 test('unrecognized records and malformed snapshots are not silently discarded', () => {
   const compact = compactTranscript(codex([{ type: 'future_message', body: 'unique evidence' }]), 'codex');
   expect(compact).toContain('unique evidence');

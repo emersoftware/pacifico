@@ -86,6 +86,9 @@ const envelopeKeys = [
   'gitBranch',
   'isSidechain',
   'isCompactSummary',
+  // isMeta and origin decide whether a user line is the person speaking.
+  'isMeta',
+  'origin',
   'promptSource',
   'isApiErrorMessage',
   'pacifico',

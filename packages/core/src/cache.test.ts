@@ -119,6 +119,49 @@ test('schema bump: stale rows are recomputed by the drop+rebuild, and ignored_fi
   expect(ignoredRow(ignoredPath)).not.toBeNull();
 });
 
+test('v14 upgrade reclassifies Claude user turns without rebuilding other rows', async () => {
+  const path = join(tmp, 'claude', 'proj', 'sdk-upgrade.jsonl');
+  writeFileSync(
+    path,
+    j({
+      type: 'user',
+      cwd: '/repo',
+      timestamp: '2026-08-04T10:00:00Z',
+      promptSource: 'sdk',
+      message: { role: 'user', content: 'upgradeopal' },
+    }),
+  );
+  await cache.refreshIndex();
+  cache.closeDb();
+  // A v14 index skipped the sdk prompt: no message row and no first prompt.
+  const previous = new Database(cache.getDbPath());
+  previous.run("DELETE FROM message_fts WHERE message_fts MATCH 'upgradeopal'");
+  previous.run("UPDATE sessions SET first_prompt = '' WHERE file_path = ?", [path]);
+  previous.run(`INSERT INTO sessions (file_path, mtime, size, cwd, tool, session_id, date, first_prompt)
+    VALUES ('codex-kept', 1, 1, '/repo', 'codex', 'kept', '2026-01-01', 'keptopal')`);
+  previous.run('PRAGMA user_version = 14');
+  previous.close();
+
+  cache.sessionExcerpts(path, 'upgradeopal', 1);
+  const migrated = new Database(cache.getDbPath(), { readonly: true });
+  expect(migrated.query('PRAGMA user_version').get()).toEqual({ user_version: 15 });
+  expect(migrated.query("SELECT size FROM sessions WHERE file_path = 'codex-kept'").get()).toEqual({ size: 1 });
+  expect(migrated.query("SELECT count(*) AS count FROM sessions WHERE tool = 'claude' AND size >= 0").get()).toEqual({
+    count: 0,
+  });
+  migrated.close();
+
+  await cache.refreshIndex();
+  const refreshed = new Database(cache.getDbPath(), { readonly: true });
+  expect(refreshed.query('SELECT first_prompt FROM sessions WHERE file_path = ?').get(path)).toEqual({
+    first_prompt: 'upgradeopal',
+  });
+  expect(
+    refreshed.query("SELECT count(*) AS count FROM message_fts WHERE message_fts MATCH 'upgradeopal'").get(),
+  ).toEqual({ count: 1 });
+  refreshed.close();
+});
+
 test('v12 upgrade removes retired columns and vector storage without rebuilding text rows', async () => {
   const path = join(tmp, 'claude', 'proj', 'vector-upgrade.jsonl');
   writeFileSync(
@@ -150,7 +193,7 @@ test('v12 upgrade removes retired columns and vector storage without rebuilding 
   previous.close();
   cache.sessionExcerpts(path, 'migrationquartz', 1);
   const migrated = new Database(cache.getDbPath(), { readonly: true });
-  expect(migrated.query('PRAGMA user_version').get()).toEqual({ user_version: 14 });
+  expect(migrated.query('PRAGMA user_version').get()).toEqual({ user_version: 15 });
   const columns = migrated
     .query<{ name: string }, []>('PRAGMA table_info(sessions)')
     .all()

@@ -556,6 +556,50 @@ describe('extractMessages', () => {
   });
 });
 
+describe('Claude user-turn provenance', () => {
+  const user = (text: string, extra: JsonObject): JsonObject => ({
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'text', text }] },
+    ...extra,
+  });
+
+  test('desktop and Agent SDK prompts are genuine, with or without a human origin', () => {
+    const lines = jsonl(
+      user('plan the migration', { promptSource: 'sdk', origin: { kind: 'human' } }),
+      user('older sdk prompt', { promptSource: 'sdk' }),
+    );
+    expect(extractMessages(lines).map((m) => m.genuine)).toEqual([true, true]);
+    expect(firstPrompt(lines, 'claude')).toBe('plan the migration');
+  });
+
+  test('harness-written lines are not genuine, whatever their promptSource', () => {
+    const lines = jsonl(
+      user('Background task finished.', { promptSource: 'sdk', origin: { kind: 'task-notification' } }),
+      user('Review the branch.', { origin: { kind: 'coordinator' }, isMeta: true }),
+      user('A peer session reports progress.', { promptSource: 'system' }),
+      user('[Image: original 1000x500, displayed at 500x250.]', { isMeta: true }),
+      user('Continue from where you left off.', { isMeta: true }),
+      user('the real ask', { promptSource: 'sdk', origin: { kind: 'human' } }),
+    );
+    const messages = extractMessages(lines);
+    // Classification changes only the flag: every line keeps its message index.
+    expect(messages.map((m) => [m.index, m.genuine])).toEqual([
+      [0, false],
+      [1, false],
+      [2, false],
+      [3, false],
+      [4, false],
+      [5, true],
+    ]);
+    expect(firstPrompt(lines, 'claude')).toBe('the real ask');
+  });
+
+  test('an origin without a kind falls back to the other rules', () => {
+    const lines = jsonl(user('legacy origin', { promptSource: 'typed', origin: {} }));
+    expect(extractMessages(lines)[0]!.genuine).toBe(true);
+  });
+});
+
 describe('contentMatches', () => {
   test('matches case-insensitively in user messages', () => {
     const lines = jsonl({ type: 'user', message: { content: [{ type: 'text', text: 'Fix the Authentication bug' }] } });

@@ -458,6 +458,32 @@ test('grep: non-genuine (injected) user text is not searchable', async () => {
   expect((await cache.grepSessions('ghostterm', {})).totalHits).toBe(0); // injected turn excluded
 });
 
+test('desktop and SDK prompts are searchable; harness-written lines are not', async () => {
+  writeClaude(process.env.SESSIONS_CLAUDE_DIR!, 'gsdk', '/repoG', [
+    {
+      type: 'user',
+      promptSource: 'sdk',
+      origin: { kind: 'human' },
+      message: { role: 'user', content: [{ type: 'text', text: 'sdkpromptterm rename the module' }] },
+    },
+    {
+      type: 'user',
+      isMeta: true,
+      message: { role: 'user', content: [{ type: 'text', text: 'metanoteterm image placeholder' }] },
+    },
+    {
+      type: 'user',
+      promptSource: 'sdk',
+      origin: { kind: 'task-notification' },
+      message: { role: 'user', content: [{ type: 'text', text: 'notifyterm background task done' }] },
+    },
+  ]);
+  expect((await cache.grepSessions('sdkpromptterm', {})).totalHits).toBe(1);
+  expect((await cache.searchSessions('sdkpromptterm', {})).map((r) => r.sessionId)).toEqual(['gsdk']);
+  expect((await cache.grepSessions('metanoteterm', {})).totalHits).toBe(0);
+  expect((await cache.grepSessions('notifyterm', {})).totalHits).toBe(0);
+});
+
 test('grep: exhaustiveness at message granularity - 2 matches in one session', async () => {
   // The shared fixtures never put 2+ matching messages in one session, so totalHits and
   // totalSessions always coincide there. This proves grep counts every matching MESSAGE,

@@ -24,6 +24,10 @@ interface JsonLine {
   /** Claude marks auto-generated context-carryover turns (the "continued from a
    *  previous conversation" summary written on compaction) with this flag. */
   isCompactSummary?: boolean;
+  /** Claude Code wrote this user-role line itself (skill body, image note, caveat). */
+  isMeta?: boolean;
+  /** Who sent a user-role line, e.g. `{ kind: 'human' }` or `{ kind: 'task-notification' }`. */
+  origin?: JsonObject;
   /** True on every line of a subagent (Task) transcript - which carries the
    *  PARENT sessionId, so its injected "user" prompt would otherwise pass for
    *  the human speaking mid-session. */
@@ -232,12 +236,16 @@ export interface GenuineUserTurn {
  * (the report walkers yield parsed objects, not strings). Beyond the
  * `isGenuineUserTurn` rules this also rejects sidechain lines: a subagent
  * transcript carries the parent sessionId, so its injected task prompt would
- * otherwise read as the human speaking mid-loop.
+ * otherwise read as the human speaking mid-loop. It also rejects `sdk` prompts:
+ * they are the session's request for search, but `claude -p` scripts and parent
+ * agents submit them too, so they do not prove a person spoke.
  */
 const userTurnLineSchema = z.object({
   type: z.string().optional(),
   isCompactSummary: z.boolean().optional(),
+  isMeta: z.boolean().optional(),
   isSidechain: z.boolean().optional(),
+  origin: jsonObjectSchema.optional(),
   promptSource: z.string().nullable().optional(),
   sessionId: z.string().optional(),
   timestamp: z.string().optional(),
@@ -248,7 +256,7 @@ export function genuineUserTurnFromLine(input: JsonValue): GenuineUserTurn | nul
   const parsed = userTurnLineSchema.safeParse(input);
   if (!parsed.success) return null;
   const d = parsed.data;
-  if (d.isSidechain === true || !isUserMessage(d)) return null;
+  if (d.isSidechain === true || d.promptSource === 'sdk' || !isUserMessage(d)) return null;
   const { sessionId, timestamp } = d;
   if (!sessionId || !timestamp) return null;
   const text = extractUserText(d).trim();
