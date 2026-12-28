@@ -20,6 +20,12 @@ Original fields remain available separately from searchable message text. Unknow
 
 Missing native sources do not remove archived copies. The index can be rebuilt from those copies. Native document archives validate content hashes and source identity. The daemon and on-demand refresh share the same import operation.
 
+## Claude user turns
+
+Claude Code writes harness text as user-role lines. A user line is indexed as the person's request when its `promptSource` is `typed`, `queued` or `sdk` (the desktop app and Agent SDK clients), or when an older log has no `promptSource`. Lines marked `isMeta` (skill bodies, image notes, command caveats, resume nudges), lines with a non-human `origin.kind` (task notifications, coordinators, peer sessions) and compaction summaries are not. They keep their message index for `read_session`, but they are not searchable and do not become session titles.
+
+Archive snapshots retain `isMeta` and `origin`. Snapshots compacted before Pacifico retained those fields keep the earlier classification of those lines once their native source is gone. The first refresh after upgrading reparses indexed Claude sessions once.
+
 ## Coverage limits
 
 - Antigravity standalone legacy `.pb` conversations are not imported. Some SQLite tool payloads are preserved only as raw records. Native Git transcript snapshots require `git` on the machine; Pacifico reads committed blobs without checkout or changes to the native repository.

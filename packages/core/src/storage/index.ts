@@ -3,7 +3,7 @@ import { mkdirSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { getHome } from '../paths';
 
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 let _db: Database | null = null;
 
 export function getCacheDir(): string {
@@ -30,25 +30,30 @@ function openDb(): Database {
     db.run('PRAGMA journal_mode=WAL');
     db.run('PRAGMA synchronous=NORMAL');
 
-    const row = db.query<{ user_version: number }, []>('PRAGMA user_version').get();
-    if (row?.user_version === 12 || row?.user_version === 13) {
+    const version = db.query<{ user_version: number }, []>('PRAGMA user_version').get()?.user_version;
+    if (version === 12 || version === 13 || version === 14) {
       db.transaction(() => {
-        db.run('DROP TABLE IF EXISTS session_vectors');
-        const columns = new Set(
-          db
-            .query<{ name: string }, []>('PRAGMA table_info(sessions)')
-            .all()
-            .map((c) => c.name),
-        );
-        for (const column of ['branches', 'fork_points', 'forked_from']) {
-          if (columns.has(column)) db.run(`ALTER TABLE sessions DROP COLUMN ${column}`);
+        if (version < 14) {
+          db.run('DROP TABLE IF EXISTS session_vectors');
+          const columns = new Set(
+            db
+              .query<{ name: string }, []>('PRAGMA table_info(sessions)')
+              .all()
+              .map((c) => c.name),
+          );
+          for (const column of ['branches', 'fork_points', 'forked_from']) {
+            if (columns.has(column)) db.run(`ALTER TABLE sessions DROP COLUMN ${column}`);
+          }
+          db.run("DELETE FROM message_fts WHERE file_path IN (SELECT file_path FROM sessions WHERE tool = 'pi')");
+          db.run("DELETE FROM session_fts WHERE file_path IN (SELECT file_path FROM sessions WHERE tool = 'pi')");
+          db.run("DELETE FROM sessions WHERE tool = 'pi'");
         }
-        db.run("DELETE FROM message_fts WHERE file_path IN (SELECT file_path FROM sessions WHERE tool = 'pi')");
-        db.run("DELETE FROM session_fts WHERE file_path IN (SELECT file_path FROM sessions WHERE tool = 'pi')");
-        db.run("DELETE FROM sessions WHERE tool = 'pi'");
+        // Version 15 classifies Claude user turns by isMeta, origin and `sdk`
+        // prompts. A size no file can have makes refresh reparse only those rows.
+        db.run("UPDATE sessions SET size = -1 WHERE tool = 'claude'");
         db.run(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       })();
-    } else if (!row || row.user_version !== SCHEMA_VERSION) {
+    } else if (version !== SCHEMA_VERSION) {
       db.run('DROP TABLE IF EXISTS sessions');
       db.run('DROP TABLE IF EXISTS session_fts');
       db.run('DROP TABLE IF EXISTS message_fts');

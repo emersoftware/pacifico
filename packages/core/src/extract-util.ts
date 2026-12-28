@@ -48,6 +48,8 @@ export function jsonStrings(v: JsonValue | undefined): string[] {
 export type MessageLine = {
   type?: JsonValue;
   isCompactSummary?: JsonValue;
+  isMeta?: JsonValue;
+  origin?: JsonValue;
   promptSource?: JsonValue;
   message?: JsonValue;
 };
@@ -122,15 +124,36 @@ export function isUserMessage(d: MessageLine): boolean {
 const SKILL_INJECTION_PREAMBLE = /^Base directory for this skill:/;
 
 /**
+ * Claude `promptSource` values for prompts a client submitted: `typed` and
+ * `queued` from the interactive terminal, `sdk` from the desktop app and Agent
+ * SDK clients. Null (tool results, skill loads) and `system` (task
+ * notifications, peer messages) mark harness turns.
+ */
+const SUBMITTED_PROMPT_SOURCES = new Set(['typed', 'queued', 'sdk']);
+
+/**
+ * Whether Claude Code wrote this user-role line itself. `isMeta` marks skill
+ * bodies, image placeholders, command caveats and resume nudges. `origin.kind`
+ * names who sent the line; anything other than `human` (task notifications,
+ * coordinators, peer sessions) is not the person. A line without `origin`
+ * predates the field and is judged by the remaining rules.
+ */
+function writtenByHarness(d: MessageLine): boolean {
+  if (d.isMeta === true) return true;
+  const kind = asJsonString(asJsonObject(d.origin)?.kind);
+  return kind !== undefined && kind !== 'human';
+}
+
+/**
  * Whether a user-role line is a genuine human turn - not a tool result, a
  * system-injected turn, a compaction summary, or a skill body injected as a
  * user message. The disqualifiers below fire regardless of `promptSource`
  * because agent/harness injections (compaction carryover, task-completion
  * pings echoed as `!`-mode shell lines) can arrive with any source.
  * Claude lines then carry `promptSource`: when the field is present, only
- * `typed` and `queued` count (a present-but-null value, as tool results and
- * skill loads have, is rejected). Older logs and normalized messages have no
- * `promptSource`, so fall back to a heuristic: non-empty text that isn't a
+ * SUBMITTED_PROMPT_SOURCES count (a present-but-null value, as tool results
+ * and skill loads have, is rejected). Older logs and normalized messages have
+ * no `promptSource`, so fall back to a heuristic: non-empty text that isn't a
  * skill-injection preamble. (Tag-wrapped injections - <task-notification>,
  * <bash-input>, <bash-stdout>, <teammate-message> - are already emptied by
  * stripInjected upstream, so they never reach here with text.)
@@ -138,9 +161,10 @@ const SKILL_INJECTION_PREAMBLE = /^Base directory for this skill:/;
 export function isGenuineUserTurn(d: MessageLine, strippedText: string): boolean {
   if (d.isCompactSummary === true) return false;
   if (!strippedText) return false;
+  if (writtenByHarness(d)) return false;
   if (SKILL_INJECTION_PREAMBLE.test(strippedText)) return false;
   if ('promptSource' in d) {
-    return d.promptSource === 'typed' || d.promptSource === 'queued';
+    return typeof d.promptSource === 'string' && SUBMITTED_PROMPT_SOURCES.has(d.promptSource);
   }
   return true;
 }

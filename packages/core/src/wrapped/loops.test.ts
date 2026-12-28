@@ -47,6 +47,11 @@ describe('collectClaudeUserTurns', () => {
       user('s1', '2026-03-04T20:06:00Z', 'harness ping', { promptSource: null }) +
       user('s1', '2026-03-04T20:07:00Z', [{ type: 'tool_result', content: 'ok' }]) +
       user('s1', '2026-03-04T20:08:00Z', 'summary of prior conversation', { isCompactSummary: true }) +
+      // Harness-written lines are not humans, whatever their promptSource.
+      user('s1', '2026-03-04T20:09:00Z', 'Continue from where you left off.', { isMeta: true }) +
+      user('s1', '2026-03-04T20:10:00Z', 'task done', { origin: { kind: 'task-notification' } }) +
+      // SDK prompts are searchable requests, but scripts and agents submit them too.
+      user('s1', '2026-03-04T20:11:00Z', 'scripted prompt', { promptSource: 'sdk', origin: { kind: 'human' } }) +
       // Legacy line without promptSource: non-empty text passes the heuristic.
       user('s2', '2026-03-04T21:00:00Z', 'old-style prompt') +
       // Assistant lines are not turns.
